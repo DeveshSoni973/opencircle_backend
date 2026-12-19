@@ -1,8 +1,8 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 
 from src.modules.chat.controller import ChatController
 from src.modules.chat.dependencies import get_controller
-from src.modules.chat.schema import ChatSend, ChatMessage
+from src.modules.chat.schema import ChatSend, ChatMessage, ChatMessagePage
 
 router = APIRouter(prefix="/chat", tags=["chat"])
 
@@ -14,5 +14,10 @@ async def send_message(group_id: str, data: ChatSend, controller: ChatController
 
 
 @router.get("/{group_id}")
-def list_messages(group_id: str, controller: ChatController = Depends(get_controller)) -> list[ChatMessage]:
-    return controller.list_messages(group_id)
+def list_messages(
+    group_id: str,
+    limit: int = Query(default=50, ge=1, le=200),
+    before: str | None = Query(default=None, description="Message id cursor: return messages older than this one"),
+    controller: ChatController = Depends(get_controller),
+) -> ChatMessagePage:
+    return controller.list_messages(group_id, limit=limit, before=before)

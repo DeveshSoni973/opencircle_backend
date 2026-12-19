@@ -40,7 +40,7 @@ def test_every_turn_is_saved_but_silent_and_errors_are_not_streamed(client, make
     by_agent = {r.agent_id: r for r in rows}
     assert by_agent[ids["quiet"]].content == "[SILENT]" and by_agent[ids["quiet"]].is_silent
     assert by_agent[ids["broken"]].content.startswith("[ERROR]") and by_agent[ids["broken"]].is_silent
-    assert client.get(f"/chat/{group_id}").json()[-1]["content"].startswith("fast:")  # history hides them
+    assert client.get(f"/chat/{group_id}").json()["items"][-1]["content"].startswith("fast:")  # history hides them
 
 
 def test_every_connected_client_gets_the_events(client, make_group):
@@ -105,6 +105,57 @@ def test_post_send_streams_over_the_socket(client, make_group):
         assert r.status_code == 202 and r.json()["content"] == "via post"
         events = collect_until_run_done(ws, group_id)
     assert any(e["type"] == "agent_message" for e in events)
+
+
+def test_message_history_is_paginated_newest_first_page_by_page(client, make_group):
+    group_id, _ = make_group("fast")
+    with client.websocket_connect("/realtime/ws") as ws:
+        for i in range(5):
+            send(ws, group_id, f"msg {i}")
+            collect_until_run_done(ws, group_id)
+
+    # 5 user messages + 5 agent replies = 10 visible messages
+    pages = []
+    cursor = None
+    while True:
+        params = {"limit": 4}
+        if cursor:
+            params["before"] = cursor
+        body = client.get(f"/chat/{group_id}", params=params).json()
+        assert len(body["items"]) <= 4
+        pages.append(body["items"])
+        cursor = body["next_cursor"]
+        if cursor is None:
+            break
+
+    assert [len(p) for p in pages] == [4, 4, 2]
+    collected = [m for page in reversed(pages) for m in page]
+    assert len(collected) == 10
+    assert [m["content"] for m in collected] == [
+        x for i in range(5) for x in (f"msg {i}", "fast: chat")
+    ]
+
+
+def test_pagination_rejects_unknown_or_foreign_cursor(client, make_group):
+    group_a, _ = make_group("fast")
+    group_b, _ = make_group("fast")
+    with client.websocket_connect("/realtime/ws") as ws:
+        send(ws, group_a, "a")
+        collect_until_run_done(ws, group_a)
+        send(ws, group_b, "b")
+        collect_until_run_done(ws, group_b)
+
+    msg_a = client.get(f"/chat/{group_a}").json()["items"][0]["id"]
+    msg_b = client.get(f"/chat/{group_b}").json()["items"][0]["id"]
+
+    r = client.get(f"/chat/{group_a}", params={"before": "no-such-id"})
+    assert r.status_code == 400 and r.json()["code"] == "invalid_cursor"
+    r = client.get(f"/chat/{group_a}", params={"before": msg_b})
+    assert r.status_code == 400 and r.json()["code"] == "invalid_cursor"
+    # a group's own message is a valid cursor
+    assert client.get(f"/chat/{group_a}", params={"before": msg_a}).status_code == 200
+    assert client.get(f"/chat/{group_a}", params={"limit": 0}).status_code == 422
+    assert client.get(f"/chat/{group_a}", params={"limit": 500}).status_code == 422
 
 
 def test_socket_errors(client):

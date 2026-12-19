@@ -15,3 +15,4 @@ class Code:
   INVALID_GROUP_OR_AGENT = "invalid_group_or_agent"
   GROUP_HAS_NO_AGENTS = "group_has_no_agents"
   CHAT_RUN_FAILED = "chat_run_failed"
+  INVALID_CURSOR = "invalid_cursor"

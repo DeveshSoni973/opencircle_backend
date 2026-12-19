@@ -16,3 +16,10 @@ class ChatMessage(BaseModel):
     agent_id: str | None
     content: str
     created_at: datetime
+
+
+class ChatMessagePage(BaseModel):
+    """One page of chat history, oldest-first, plus a cursor for the page before it."""
+
+    items: list[ChatMessage]
+    next_cursor: str | None = None
