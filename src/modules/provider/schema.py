@@ -47,3 +47,12 @@ class ProviderList(BaseModel):
     name: str
     provider_key: ProviderKey
     created_at: datetime
+
+
+class ProviderModelRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    provider_key: ProviderKey
+    model_id: str
+    label: str | None

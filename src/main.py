@@ -8,7 +8,8 @@ from sqlalchemy.exc import IntegrityError
 from src.common.error import AppError
 from src.common.error_handler import app_error_handler, integrity_error_handler
 from src.db.db_connection import create_db_and_tables
-from src.db import providers, agents, groups, group_members, messages  # noqa: F401  -- so create_all sees every table
+from src.db import providers, provider_models, agents, groups, group_members, messages  # noqa: F401  -- so create_all sees every table
+from src.db.seed import seed_provider_models
 from src.modules.provider import router as provider_router
 from src.modules.agent import router as agent_router
 from src.modules.group import router as group_router
@@ -20,6 +21,7 @@ from src.modules.chat.manager import chat_manager
 @asynccontextmanager
 async def lifespan(app: FastAPI):
   create_db_and_tables()
+  seed_provider_models()
   yield
   await chat_manager.shutdown()
 

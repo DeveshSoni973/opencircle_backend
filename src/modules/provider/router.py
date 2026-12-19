@@ -1,5 +1,9 @@
 from fastapi import APIRouter, Depends
+from sqlmodel import Session, select
 
+from src.db.db_connection import get_session
+from src.db.provider_models import ProviderModel
+from src.db.providers import ProviderKey
 from src.modules.provider.controller import ProviderController
 from src.modules.provider.dependencies import get_controller
 from src.modules.provider.schema import (
@@ -7,6 +11,7 @@ from src.modules.provider.schema import (
     ProviderUpdate,
     ProviderRead,
     ProviderList,
+    ProviderModelRead,
 )
 
 router = APIRouter(prefix="/providers", tags=["providers"])
@@ -20,6 +25,18 @@ def create_provider(data: ProviderCreate, controller: ProviderController = Depen
 @router.get("")
 def list_providers(controller: ProviderController = Depends(get_controller)) -> list[ProviderList]:
     return controller.list_all()
+
+
+@router.get("/models")
+def list_default_models(
+    provider_key: ProviderKey | None = None,
+    session: Session = Depends(get_session),
+) -> list[ProviderModelRead]:
+    stmt = select(ProviderModel)
+    if provider_key is not None:
+        stmt = stmt.where(ProviderModel.provider_key == provider_key)
+    stmt = stmt.order_by(ProviderModel.provider_key, ProviderModel.model_id)
+    return [ProviderModelRead.model_validate(m) for m in session.exec(stmt).all()]
 
 
 @router.get("/{provider_id}")
