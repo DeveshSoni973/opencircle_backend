@@ -1,0 +1,33 @@
+# One-command self-hosted stack:
+#   docker compose up --build
+# Reads ENCRYPTION_KEY from .env in this folder (copy .env.example to .env).
+# Everything binds to 127.0.0.1 only — the app has no authentication.
+services:
+  backend:
+    build:
+      context: ..
+      dockerfile: opencircle_backend/Dockerfile
+    environment:
+      SERVER_HOST: 0.0.0.0
+      SERVER_PORT: "8000"
+      RELOAD: "false"
+      DATABASE_URL: sqlite:////data/opencircle.db
+      CORS_ORIGINS: http://localhost:8080,http://127.0.0.1:8080
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY:?Set ENCRYPTION_KEY in opencircle_backend/.env}
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - opencircle-data:/data
+
+  frontend:
+    build:
+      context: ../opencircle_frontend
+      args:
+        VITE_API_URL: http://127.0.0.1:8000
+    ports:
+      - "127.0.0.1:8080:80"
+    depends_on:
+      - backend
+
+volumes:
+  opencircle-data:
