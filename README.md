@@ -6,7 +6,7 @@
 - **SQLModel** — ORM (SQLAlchemy + Pydantic)
 - **SQLite** — single-file database, zero config
 - **uv** — package manager
-- **SSE (Server-Sent Events)** — streaming chat responses to the frontend
+- **WebSocket (`/realtime/ws`)** — realtime user/agent messages, run lifecycle and error events for the frontend
 
 ---
 
@@ -35,10 +35,52 @@ This registers `dev` as an installed command that calls `main()` in `src/main.py
 
 ```bash
 uv sync
+cp .env.example .env   # then set ENCRYPTION_KEY (see below)
 uv run dev
 ```
 
 > `uv run python src/main.py` will fail with `ModuleNotFoundError: No module named 'src'` — running the file directly sets `src/` itself as the import root, so `from src.config import config` can't resolve. Use `uv run dev` (or `uv run python -m src.main` as a fallback) instead.
+
+### One-command run
+
+From `opencircle_backend/` (with the sibling `opencircle_frontend/` and `opencircle_module/` repos checked out):
+
+```bash
+./scripts/dev.sh
+```
+
+The script creates `.env` files with a fresh encryption key if missing, installs dependencies, and starts the backend on `127.0.0.1:8000` and the frontend on `localhost:5173` together.
+
+### Docker Compose
+
+```bash
+cp .env.example .env   # fill in ENCRYPTION_KEY
+docker compose up --build
+```
+
+This starts the backend on `http://127.0.0.1:8000` and the built frontend (nginx) on `http://127.0.0.1:8080`. The SQLite database is stored in the `opencircle-data` volume. Both ports bind to `127.0.0.1` only because the app has no authentication.
+
+### Configuration
+
+| Env var | Default | Purpose |
+|---|---|---|
+| `SERVER_HOST` | `127.0.0.1` | Bind address. **Keep on loopback**: there is no auth. Binding elsewhere logs a warning. |
+| `SERVER_PORT` | `8000` | API port |
+| `RELOAD` | `true` | Uvicorn auto-reload (set `false` in production) |
+| `CORS_ORIGINS` | `http://localhost:5173,http://127.0.0.1:5173` | Comma-separated allowed browser origins |
+| `ENCRYPTION_KEY` | — | Fernet key used to encrypt provider API keys. Generate with `uv run --with cryptography python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"` |
+| `DATABASE_URL` | `sqlite:///./opencircle.db` | SQLAlchemy database URL |
+| `ECHO_SQL` | `false` | Log every SQL statement (debugging) |
+
+### Chat history endpoint
+
+`GET /chat/{group_id}?limit=50&before=<message_id>` returns one page of visible messages, oldest-first, plus a cursor for the next older page:
+
+```json
+{ "items": [ /* ChatMessage[] */ ], "next_cursor": "message-id-or-null" }
+```
+
+`limit` is 1–200 (default 50). Pass `next_cursor` as `before` to fetch the previous page; an unknown or cross-group cursor returns `400 invalid_cursor`.
 
 ### Dependency groups
 
@@ -62,7 +104,7 @@ This backend depends on [`opencircle_module`](https://github.com/DeveshSoni973/o
 
 ### Development (local editable install)
 
-Both repos sit as siblings under `C:\Codic\opencircle\`. Add this to `pyproject.toml` so uv resolves it from the local folder:
+Keep the repos as sibling folders (for example `opencircle/opencircle_backend`, `opencircle/opencircle_module`, `opencircle/opencircle_frontend`). Add this to `pyproject.toml` so uv resolves it from the local folder:
 
 ```toml
 [project]
