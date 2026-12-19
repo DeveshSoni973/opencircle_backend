@@ -1,3 +1,5 @@
+import ipaddress
+import logging
 from contextlib import asynccontextmanager
 
 import uvicorn
@@ -17,6 +19,17 @@ from src.modules.chat import router as chat_router
 from src.modules.realtime import router as realtime_router
 from src.modules.chat.manager import chat_manager
 
+logger = logging.getLogger(__name__)
+
+
+def _is_loopback(host: str) -> bool:
+  if host == "localhost":
+    return True
+  try:
+    return ipaddress.ip_address(host).is_loopback
+  except ValueError:
+    return False
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -30,6 +43,7 @@ app = FastAPI(lifespan=lifespan)
 app.add_middleware(
   CORSMiddleware,
   allow_origins=config.server.cors_origins,
+  allow_credentials=False,  # no auth/cookies: this is a local single-user app
   allow_methods=["*"],
   allow_headers=["*"],
 )
@@ -47,7 +61,13 @@ def read_root():
 
 
 def main():
-  
+  if not _is_loopback(config.server.host):
+    logger.warning(
+      "SERVER_HOST=%s is not a loopback address. OpenCircle has no authentication; "
+      "only expose it to a trusted network or put a reverse proxy with auth in front.",
+      config.server.host,
+    )
+
   uvicorn.run(
       "src.main:app",
       host=config.server.host,
